@@ -31,8 +31,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("G Hub Keyboard")]
 [assembly: AssemblyDescription("Trigger Logitech G HUB macros with a keyboard key (unofficial)")]
 [assembly: AssemblyProduct("G Hub Keyboard")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 static class Program
 {
@@ -86,6 +86,7 @@ static class GHubSettings
     public class App
     {
         public string Id, Name;
+        public string ExeName;   // 게임 실행 파일 이름 (예: msw.exe). G Hub에 경로가 없으면 null (데스크톱 프로필 등)
         public List<Macro> Macros = new List<Macro>();
         public override string ToString() { return Name; }
     }
@@ -112,7 +113,7 @@ static class GHubSettings
         var apps = new Dictionary<string, App>();
         foreach (Dictionary<string, object> a in Items(root, "applications", "applications"))
         {
-            var app = new App { Id = Str(a, "applicationId"), Name = Str(a, "name") };
+            var app = new App { Id = Str(a, "applicationId"), Name = Str(a, "name"), ExeName = ExeNameOf(Str(a, "applicationPath")) };
             if (app.Name == "APPLICATION_NAME_DESKTOP") app.Name = "데스크톱 (기본)";
             if (app.Id != null) apps[app.Id] = app;
         }
@@ -132,6 +133,17 @@ static class GHubSettings
         }
 
         return apps.Values.Where(a => a.Macros.Count > 0).OrderBy(a => a.Name).ToList();
+    }
+
+    static string ExeNameOf(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        try
+        {
+            string name = Path.GetFileName(path);
+            return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : null;
+        }
+        catch (ArgumentException) { return null; }
     }
 
     static Mode DetectMode(Dictionary<string, object> macro)
@@ -384,7 +396,20 @@ class MainForm : Form
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern uint GetRawInputDeviceInfo(IntPtr device, uint command, StringBuilder data, ref uint size);
 
-    const string AppVersion = "1.1.0";
+    // 맨 앞 창이 어느 프로그램인지 확인한다 (게임 프로필의 매크로를 그 게임에서만 실행하기 위해)
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref uint size);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
+    const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    const string AppVersion = "1.2.0";
     const string Repo = "byseop/ghub-keyboard";
     const string RepoUrl = "https://github.com/" + Repo;
     const string SiteUrl = "https://gamer4.info";
@@ -399,10 +424,12 @@ class MainForm : Form
     // 설정. 키 감지 스레드에서도 읽으므로, 목록은 바꿀 때마다 새 배열로 통째로 교체한다.
     volatile Mapping[] mappings = new Mapping[0];
     volatile bool suppress = true;
+    volatile bool gameOnly = true;   // 게임 프로필의 매크로는 그 게임 창이 맨 앞에 있을 때만 실행
     bool checkUpdates = true;
 
     // G Hub 매크로 정보 (ID → 매크로 / 게임 프로필). 다시 읽을 때 통째로 교체한다.
     volatile Dictionary<string, GHubSettings.Macro> macrosById = new Dictionary<string, GHubSettings.Macro>();
+    volatile Dictionary<string, GHubSettings.App> appsById = new Dictionary<string, GHubSettings.App>();
     Dictionary<string, GHubSettings.App> appByMacroId = new Dictionary<string, GHubSettings.App>();
     List<GHubSettings.App> apps = new List<GHubSettings.App>();
 
@@ -452,7 +479,7 @@ class MainForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(540, 432);
+        ClientSize = new Size(540, 458);
 
         list = new ListView
         {
@@ -500,27 +527,31 @@ class MainForm : Form
         };
         Controls.Add(suppressBox);
 
-        updateBox = new CheckBox { Text = "시작할 때 새 버전 확인", Location = new Point(20, 288), AutoSize = true, Checked = checkUpdates };
+        var gameOnlyBox = new CheckBox { Text = "게임 프로필의 매크로는 그 게임 창이 앞에 있을 때만 실행 (데스크톱은 항상)", Location = new Point(20, 288), AutoSize = true, Checked = gameOnly };
+        gameOnlyBox.CheckedChanged += (s, e) => { gameOnly = gameOnlyBox.Checked; SaveSettings(); };
+        Controls.Add(gameOnlyBox);
+
+        updateBox = new CheckBox { Text = "시작할 때 새 버전 확인", Location = new Point(20, 314), AutoSize = true, Checked = checkUpdates };
         updateBox.CheckedChanged += (s, e) => { checkUpdates = updateBox.Checked; SaveSettings(); };
         Controls.Add(updateBox);
 
-        connectionLabel = new Label { Location = new Point(20, 320), Size = new Size(500, 22) };
+        connectionLabel = new Label { Location = new Point(20, 346), Size = new Size(500, 22) };
         Controls.Add(connectionLabel);
 
-        statusLabel = new Label { Location = new Point(20, 344), Size = new Size(500, 22), AutoEllipsis = true };
+        statusLabel = new Label { Location = new Point(20, 370), Size = new Size(500, 22), AutoEllipsis = true };
         Controls.Add(statusLabel);
 
         // 제작자 사이트
-        var siteLink = new LinkLabel { Text = "지금 할인 중인 스팀 게임 보기 → gamer4.info", Location = new Point(20, 378), AutoSize = true };
+        var siteLink = new LinkLabel { Text = "지금 할인 중인 스팀 게임 보기 → gamer4.info", Location = new Point(20, 404), AutoSize = true };
         siteLink.LinkClicked += (s, e) => OpenUrl(SiteUrl);
         Controls.Add(siteLink);
 
         // 하단: 버전 / GitHub 링크, 새 버전 알림
-        var versionLink = new LinkLabel { Text = "v" + AppVersion + " · GitHub", Location = new Point(20, 404), AutoSize = true, LinkColor = SystemColors.GrayText };
+        var versionLink = new LinkLabel { Text = "v" + AppVersion + " · GitHub", Location = new Point(20, 430), AutoSize = true, LinkColor = SystemColors.GrayText };
         versionLink.LinkClicked += (s, e) => OpenUrl(RepoUrl);
         Controls.Add(versionLink);
 
-        updateLink = new LinkLabel { Location = new Point(320, 404), Size = new Size(200, 22), TextAlign = ContentAlignment.TopRight, Visible = false };
+        updateLink = new LinkLabel { Location = new Point(320, 430), Size = new Size(200, 22), TextAlign = ContentAlignment.TopRight, Visible = false };
         updateLink.LinkClicked += (s, e) => OpenUrl(updateLink.Tag as string);
         Controls.Add(updateLink);
 
@@ -597,13 +628,18 @@ class MainForm : Form
 
         var byId = new Dictionary<string, GHubSettings.Macro>();
         var appOf = new Dictionary<string, GHubSettings.App>();
+        var appById = new Dictionary<string, GHubSettings.App>();
         foreach (var app in apps)
+        {
+            appById[app.Id] = app;
             foreach (var macro in app.Macros)
             {
                 byId[macro.Id] = macro;
                 appOf[macro.Id] = app;
             }
+        }
         appByMacroId = appOf;
+        appsById = appById;
         macrosById = byId;
         RefreshList();
     }
@@ -807,11 +843,58 @@ class MainForm : Form
     // ───────────────────────── 매크로 실행 ─────────────────────────
     // 키 감지 스레드와 화면 스레드 양쪽에서 호출된다.
 
-    Mapping FindMapping(Keys key)
+    // 키를 눌렀을 때/뗐을 때 처리할 매핑을 찾는다. 없으면 null (그 키는 평소처럼 동작한다).
+    Mapping FindMapping(Keys key, bool down)
     {
-        foreach (var m in mappings)
-            if (m.Key == key && m.Enabled) return m;
+        var current = mappings;
+        // 매크로를 실행 중인 키라면, 그 사이 다른 창으로 바뀌었어도 떼는 입력까지 받아서 매크로를 멈춘다
+        foreach (var m in current)
+            if (m.Key == key && m.Held) return m;
+        if (!down) return null;
+        foreach (var m in current)
+            if (m.Key == key && m.Enabled) return IsActiveNow(m) ? m : null;
         return null;
+    }
+
+    // 게임 프로필의 매크로는 그 게임 창이 맨 앞에 있을 때만 쓴다.
+    // 데스크톱 프로필처럼 G Hub에 실행 파일 경로가 없는 프로필은 항상 쓴다.
+    bool IsActiveNow(Mapping m)
+    {
+        if (!gameOnly) return true;
+        GHubSettings.App app;
+        if (!appsById.TryGetValue(m.AppId ?? "", out app) || app.ExeName == null) return true;
+        return string.Equals(ForegroundExeName(), app.ExeName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // 맨 앞 창의 실행 파일 이름. 같은 프로세스면 다시 조회하지 않는다.
+    // (후킹 스레드와 화면 스레드에서 함께 부르므로 캐시는 한 객체로 통째로 바꾼다)
+    sealed class ForegroundCache { public uint Pid; public string Name; }
+    volatile ForegroundCache foreground = new ForegroundCache();
+
+    string ForegroundExeName()
+    {
+        uint pid;
+        GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+        if (pid == 0) return null;
+        var cached = foreground;
+        if (cached.Pid == pid) return cached.Name;
+
+        string name = null;
+        IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (process != IntPtr.Zero)
+        {
+            try
+            {
+                var path = new StringBuilder(1024);
+                uint size = (uint)path.Capacity;
+                if (QueryFullProcessImageName(process, 0, path, ref size))
+                    name = Path.GetFileName(path.ToString());
+            }
+            catch (ArgumentException) { }
+            finally { CloseHandle(process); }
+        }
+        foreground = new ForegroundCache { Pid = pid, Name = name };
+        return name;
     }
 
     // 이 키를 후킹으로 처리할지 (입력을 막는 경우). 아니면 장치를 구분할 수 있는 Raw Input으로 처리한다.
@@ -931,13 +1014,13 @@ class MainForm : Form
                 bool up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
                 var key = (Keys)info.vkCode;
 
-                if (UsesHook(key))
+                if (UsesHook(key) && (down || up))
                 {
-                    var m = FindMapping(key);
+                    var m = FindMapping(key, down);
                     if (m != null)
                     {
                         if (down) TriggerDown(m, IntPtr.Zero);
-                        else if (up) TriggerUp(m, IntPtr.Zero);
+                        else TriggerUp(m, IntPtr.Zero);
                         return (IntPtr)1;
                     }
                 }
@@ -1001,7 +1084,7 @@ class MainForm : Form
             }
             if (paused || UsesHook(key)) return;
 
-            var mapping = FindMapping(key);
+            var mapping = FindMapping(key, !up);
             if (mapping == null) return;
             if (!up) TriggerDown(mapping, device);
             else TriggerUp(mapping, device);
@@ -1114,6 +1197,7 @@ class MainForm : Form
 
         string value2;
         if (legacy.TryGetValue("suppress", out value2)) suppress = value2 == "1";
+        if (legacy.TryGetValue("gameOnly", out value2)) gameOnly = value2 == "1";
         if (legacy.TryGetValue("updateCheck", out value2)) checkUpdates = value2 == "1";
 
         // v1.0.0의 키 하나짜리 설정은 목록의 첫 줄로 옮긴다
@@ -1145,6 +1229,7 @@ class MainForm : Form
             {
                 reg.SetValue("mappings", mappings.Select(m => m.Key + "|" + m.AppId + "|" + m.MacroId + "|" + (m.Enabled ? "1" : "0")).ToArray(), RegistryValueKind.MultiString);
                 reg.SetValue("suppress", suppress ? "1" : "0");
+                reg.SetValue("gameOnly", gameOnly ? "1" : "0");
                 reg.SetValue("updateCheck", checkUpdates ? "1" : "0");
                 // v1.0.0의 키 하나짜리 설정은 목록으로 옮겼으므로 지운다
                 foreach (var old in new[] { "key", "app", "macroId" })
