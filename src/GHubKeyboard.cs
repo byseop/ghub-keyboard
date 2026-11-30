@@ -86,7 +86,7 @@ static class GHubSettings
     public class App
     {
         public string Id, Name;
-        public string ExeName;   // 게임 실행 파일 이름 (예: msw.exe). G Hub에 경로가 없으면 null (데스크톱 프로필 등)
+        public string ExeName;   // 게임 실행 파일 이름 (예: MyGame.exe). G Hub에 경로가 없으면 null (데스크톱 프로필 등)
         public List<Macro> Macros = new List<Macro>();
         public override string ToString() { return Name; }
     }
