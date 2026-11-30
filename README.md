@@ -14,6 +14,7 @@
 
 - G HUB에 만들어 둔 매크로 목록을 **자동으로 불러와서** 고르기만 하면 됩니다
 - **키와 매크로를 여러 개 짝지어 등록**할 수 있고, 키마다 독립적으로 동작해서 **여러 매크로를 동시에** 쓸 수 있습니다
+- 게임 프로필의 매크로는 **그 게임 창이 앞에 있을 때만** 실행됩니다 (다른 창에서는 원래 키로 동작)
 - 트리거 키를 누르면 매크로 시작, 떼면 멈춤. **마우스 버튼에 할당한 것과 똑같이** 동작합니다
   - 누르고 있는 동안 반복 / 토글 / 한 번 실행 등 G HUB의 매크로 설정이 그대로 적용됩니다
 - Lua 스크립트나 G HUB 설정 변경이 필요 없습니다
@@ -39,6 +40,10 @@ v1.0.0에서 쓰던 설정은 목록의 첫 줄로 자동으로 옮겨집니다.
 - **트리거 키의 원래 입력 막기**: 체크하면 트리거 키가 다른 프로그램에 전달되지 않고 매크로 실행에만 쓰입니다.
   Ctrl / Shift / Alt는 매크로가 내보내는 키와 겹칠 수 있어서 막을 수 없습니다.
   매크로가 트리거 키와 같은 키를 누르는 경우에도 이 옵션은 끄세요 (켜 두면 매크로가 바로 멈출 수 있습니다)
+- **게임 프로필의 매크로는 그 게임 창이 앞에 있을 때만 실행** (기본으로 켜짐): 예를 들어 msw 프로필의 매크로는
+  `msw.exe` 창이 맨 앞에 있을 때만 실행되고, 다른 창에서는 그 키가 원래대로 동작합니다.
+  G HUB에 직접 추가한 게임처럼 실행 파일 경로가 있는 프로필에 적용되며, 데스크톱 프로필의 매크로는 항상 실행됩니다.
+  게임에서 키를 누른 채 다른 창으로 바꿔도, 키를 떼면 매크로는 정상적으로 멈춥니다
 
 ## 동작 원리
 
@@ -83,7 +88,7 @@ Windows에 기본으로 들어 있는 .NET Framework 4.x 컴파일러를 사용�
 
 ```bat
 build.bat            :: bin\GHubKeyboard.exe 생성
-build.bat release    :: 배포용 dist\GHubKeyboard-v1.0.0.zip 까지 생성
+build.bat release    :: 배포용 dist\GHubKeyboard-v<버전>.zip 까지 생성
 ```
 
 ## 요구 사항
@@ -114,6 +119,8 @@ The UI is in Korean. See the screenshot above.
 
 - Automatically lists the macros you created in G HUB, per game profile
 - Map **multiple keys to multiple macros**; each key works independently, so several macros can run at once
+- Macros from a game profile only run while **that game's window is in front** (enabled by default; Desktop-profile macros always run).
+  This applies to profiles that have an executable path in G HUB, such as games you added yourself
 - Press the trigger key to start the macro and release it to stop, exactly like a mouse button assignment
   (repeat while held / toggle / play once settings are respected)
 - No Lua scripts and no changes to your G HUB setup
@@ -155,7 +162,7 @@ Uses the C# compiler included with Windows (.NET Framework 4.x). No Visual Studi
 
 ```bat
 build.bat            :: builds bin\GHubKeyboard.exe
-build.bat release    :: also creates dist\GHubKeyboard-v1.0.0.zip
+build.bat release    :: also creates dist\GHubKeyboard-v<version>.zip
 ```
 
 ### Author
