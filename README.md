@@ -1,6 +1,6 @@
 # G Hub Keyboard
 
-키보드의 아무 키로 **Logitech G HUB 매크로**를 실행하는 작은 Windows 프로그램입니다.
+키보드의 아무 키로 **Logitech G HUB 매크로**를 실행하는 작은 Windows 프로그램입니다. ([macOS 판(베타)](#macos-판-베타)도 있습니다)
 마우스 버튼에만 걸 수 있던 G HUB 매크로를, 로지텍이 아닌 일반 키보드의 키로도 실행할 수 있습니다.
 
 > **비공식 도구입니다.** Logitech과 관계없으며, Logitech이 만들거나 보증한 프로그램이 아닙니다.
@@ -76,6 +76,51 @@ v1.0.0에서 쓰던 설정은 목록의 첫 줄로 자동으로 옮겨집니다.
 
 - `C:\Program Files\GHubKeyboard\`처럼 **관리자만 쓸 수 있는 폴더에 넣고 실행**하는 것을 권장합니다
 - 프로그램 자체도 DLL을 System32에서만 불러오고, 관리자 권한으로 사용자 폴더에 파일을 쓰지 않도록 만들어져 있습니다
+
+## macOS 판 (베타)
+
+`mac/` 폴더에 같은 기능의 macOS 앱이 있습니다. 메뉴 막대에 상주하며, 창을 닫아도 계속 동작합니다.
+
+1. 아래처럼 직접 빌드하거나 Releases의 `GHubKeyboard-mac-v<버전>.zip`을 받아, `GHubKeyboard.app`을 `응용 프로그램` 폴더에 넣습니다
+2. G HUB가 켜져 있는 상태에서 앱을 실행합니다
+3. 처음 실행하면 **손쉬운 사용** 권한을 묻습니다.
+   **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 G Hub Keyboard를 켜면 바로 동작합니다 (키 입력 감지와 트리거 키 입력 막기에 필요)
+4. 사용법은 Windows 판과 같습니다
+
+Windows 판과 다른 점:
+
+- 관리자 권한이 필요 없습니다. 대신 **손쉬운 사용** 권한이 필요합니다
+- 설정은 `~/Library/Preferences/io.github.byseop.ghubkeyboard.plist`에 저장되고, 매크로 목록은 `~/Library/Application Support/lghub/settings.db`에서 읽습니다
+- 게임 프로필의 매크로는 G HUB에 등록된 경로의 `.app`이 맨 앞에 있을 때만 실행됩니다
+- **내 매크로**: 로지텍 기기가 없으면 G HUB에서 매크로를 새로 만들 수 없어서, 이 앱 안에서 직접 매크로를 만들 수 있게 했습니다.
+  G HUB 매크로처럼 **키 누름 / 키 뗌 / 딜레이(ms)** 를 순서대로 만듭니다. **● 녹화**를 누르고 키를 치면 실제 누름·뗌과 그 사이의 딜레이가
+  그대로 기록되고, 하나씩 추가하거나 딜레이 값을 고칠 수도 있습니다.
+  종류(한 번 실행 / 누르고 있는 동안 반복 / 토글)를 고르고 저장하면 **추가** 창의 **내 매크로** 프로필에서 고를 수 있습니다.
+  **적용할 앱**을 고르면 그 앱이 맨 앞에 있을 때만 실행되고, 다른 앱에서는 트리거 키가 평소처럼 입력됩니다
+  (지금 켜져 있는 앱 중에서 고르거나 **다른 앱 선택…**으로 `.app`을 고릅니다).
+  매크로를 멈추거나 끝났을 때 눌린 채로 남은 키는 자동으로 뗍니다.
+  내 매크로는 G HUB를 거치지 않고 이 앱이 직접 키를 입력하므로 G HUB가 꺼져 있어도 동작합니다
+- **G HUB 기본 매크로도 목록에 보이기**: G HUB에 기본으로 들어 있는 Copy, Paste 같은 단축키 매크로도 고를 수 있습니다
+- Apple 개발자 서명이 없어서 처음 실행할 때 "열 수 없음" 경고가 뜰 수 있습니다.
+  **시스템 설정 → 개인정보 보호 및 보안**의 **그래도 열기**를 누르거나, 직접 빌드해서 사용하세요
+- 앱을 새 버전으로 바꾼 뒤 목록에 켜져 있는데도 권한이 적용되지 않으면(서명이 바뀌어 macOS가 다른 앱으로 보는 경우),
+  **손쉬운 사용** 목록에서 G Hub Keyboard를 선택해 **[−]** 로 지운 뒤 앱을 다시 실행하고 권한을 새로 켜세요 (껐다 켜기로는 해결되지 않습니다)
+- 트리거 키가 매크로가 누르는 키와 같아도 동작하도록 G HUB가 보낸 가상 입력은 무시합니다.
+  단, G HUB의 HID 드라이버 확장 프로그램을 승인한 경우에는 G HUB 입력이 실제 키보드 입력처럼 들어올 수 있으니,
+  매크로가 누르는 키와 다른 키를 트리거로 쓰세요
+
+빌드에는 Xcode 또는 Command Line Tools(`xcode-select --install`)의 Swift 컴파일러가 필요합니다.
+
+```bash
+mac/build.sh            # mac/build/GHubKeyboard.app 생성
+mac/build.sh release    # Apple Silicon + Intel 유니버설 앱과 배포용 mac/dist/GHubKeyboard-mac-v<버전>.zip 생성
+```
+
+직접 빌드할 때마다 손쉬운 사용 권한을 다시 켜기 번거롭다면, 키체인에 `GHubKeyboard Local Signing`이라는 이름의
+자체 서명 코드 서명 인증서를 만들어 두세요. `build.sh`가 그 인증서로 서명해서, 다시 빌드해도 권한이 유지됩니다
+(다른 인증서를 쓰려면 `SIGN_IDENTITY` 환경 변수로 지정).
+
+요구 사항: macOS 13 이상, Logitech G HUB (실행 중이어야 함)
 
 ## 주의
 
@@ -163,6 +208,31 @@ Uses the C# compiler included with Windows (.NET Framework 4.x). No Visual Studi
 ```bat
 build.bat            :: builds bin\GHubKeyboard.exe
 build.bat release    :: also creates dist\GHubKeyboard-v<version>.zip
+```
+
+### macOS (beta)
+
+A macOS version with the same features lives in `mac/`. It stays in the menu bar and keeps running when the window is closed.
+
+- Requires macOS 13+ and G HUB running. No administrator rights; instead it needs **Accessibility** permission
+  (System Settings → Privacy & Security → Accessibility) to detect and block the trigger keys
+- Reads macros from `~/Library/Application Support/lghub/settings.db`; settings are stored in `~/Library/Preferences/io.github.byseop.ghubkeyboard.plist`
+- Game-profile macros run only while the profile's `.app` is in front
+- **내 매크로** (my macros): G HUB cannot create new macros without a Logitech device, so you can build macros inside the app instead —
+  a G HUB-style sequence of key down / key up / delay (ms). Click **● 녹화** (record) and type to capture real presses, releases and delays,
+  or add and edit steps by hand. Played once / while held / as a toggle; keys left pressed are released when the macro stops.
+  Pick a target app (**적용할 앱**) to run a macro only while that app is in front.
+  The app sends the keys itself, so they work even when G HUB is not running. Pick them from the **내 매크로** profile in the add dialog
+- **G HUB 기본 매크로도 목록에 보이기** (show G HUB built-in macros) lets you pick built-in shortcut macros such as Copy/Paste
+- Not signed with an Apple Developer ID: use **Open Anyway** in Privacy & Security on first launch. If the Accessibility entry is on but
+  stops applying after an update (macOS sees a differently signed app as a new app), remove it with **[−]**, relaunch the app
+  and grant the permission again (toggling it off and on does not help)
+- If you approved G HUB's HID driver extension, G HUB's keystrokes may look like real keyboard input, so use a trigger key the macro does not press
+- Build with the Swift compiler from Xcode or the Command Line Tools:
+
+```bash
+mac/build.sh            # builds mac/build/GHubKeyboard.app
+mac/build.sh release    # universal (Apple Silicon + Intel) app and mac/dist/GHubKeyboard-mac-v<version>.zip
 ```
 
 ### Author
